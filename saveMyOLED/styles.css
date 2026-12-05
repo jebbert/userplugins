@@ -1,0 +1,50 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+.vc-save-my-oled-screen[open] {
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    border-radius: 0;
+    background: #000 !important;
+    box-shadow: none;
+    animation: none;
+    transition: none;
+    overflow: hidden;
+    user-select: none;
+    -webkit-app-region: no-drag;
+}
+
+.vc-save-my-oled-screen::backdrop {
+    background: #000;
+    backdrop-filter: none;
+}
+
+.vc-save-my-oled-hint {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    color: #999;
+    font: 400 12px/1.3 var(--font-primary, sans-serif);
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.vc-save-my-oled-screen.vc-save-my-oled-hidden,
+.vc-save-my-oled-screen.vc-save-my-oled-hidden::backdrop {
+    cursor: none;
+}
+
+.vc-save-my-oled-hidden .vc-save-my-oled-hint {
+    visibility: hidden;
+}
+
+.vc-save-my-oled-button {
+    -webkit-app-region: no-drag;
+}

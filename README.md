@@ -1,5 +1,9 @@
 # Userplugins
 
+![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)
+![Vencord](https://img.shields.io/badge/Vencord-supported-ff69b4)
+![Equicord](https://img.shields.io/badge/Equicord-supported-purple)
+
 A collection of userplugins for [Vencord](https://github.com/Vendicated/Vencord) and [Equicord](https://github.com/Equicord/Equicord).
 
 ## Plugins
