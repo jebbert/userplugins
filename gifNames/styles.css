@@ -1,0 +1,26 @@
+/*
+ * Vencord, a Discord client mod
+ * Copyright (c) 2026 Vendicated and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+.vc-gifNames-overlay {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 6px;
+    background: var(--black-500, #000);
+    color: var(--white-500, #fff);
+    font-size: 12px;
+    line-height: normal;
+    text-align: center;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    border-radius: 4px;
+    pointer-events: none;
+    z-index: 10;
+    visibility: hidden;
+}
+
+.vc-gifNames-overlay:is(:hover > *, :hover > a > *) {
+    visibility: visible;
+}
