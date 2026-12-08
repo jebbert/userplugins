@@ -11,6 +11,7 @@ A collection of userplugins for [Vencord](https://github.com/Vendicated/Vencord)
 | Plugin | Description |
 | --- | --- |
 | [SaveMyOLED](./saveMyOLED) | Reduces OLED pixel wear while away or idle. |
+| [GifNames](./gifNames) | Displays GIF names and/or URLs, and allows you to assign custom searchable names. |
 
 More plugins will be added over time.
 
