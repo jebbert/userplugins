@@ -22,11 +22,6 @@ See [installation instructions](../README.md#installation)
 | Display format | Choose what to display when hovering over GIFs. | Name |
 | Display style | Choose how GIF names and URLs are displayed. | Bottom overlay |
 
-## Additional Documentation:
-
-- [Installing Equicord Custom Plugins](https://docs.equicord.org/installing/custom-plugin/)
-- [Installing Vencord Custom Plugins](https://docs.vencord.dev/installing/custom-plugins/)
-
 ## Compatibility
 
 | Client | Supported | Tested |
@@ -37,6 +32,11 @@ See [installation instructions](../README.md#installation)
 ## Credits
 
 Thanks to **NightHawk** (`@nighthawkca`) for the original plugin idea. 
+
+## Additional Documentation:
+
+- [Installing Equicord Custom Plugins](https://docs.equicord.org/installing/custom-plugin/)
+- [Installing Vencord Custom Plugins](https://docs.vencord.dev/installing/custom-plugins/)
 
 ## License
 
