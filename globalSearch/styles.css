@@ -1,0 +1,155 @@
+/*
+ * Vencord, a Discord client mod
+ * Copyright (c) 2026 Vendicated and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+.vc-global-search-tabs {
+    display: flex;
+    margin: 0 8px 6px;
+}
+
+.vc-global-search-tabs button {
+    flex: 1;
+    padding: 10px 4px;
+    font-size: 12px;
+    white-space: nowrap;
+    border-radius: 0;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: var(--text-muted);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.vc-global-search-tabs button[aria-selected="true"] {
+    color: var(--text-strong);
+    border-bottom-color: var(--brand-500);
+}
+
+.vc-global-search-message {
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.vc-global-search-advanced {
+    max-height: 240px;
+    overflow: auto;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    color: var(--text-default);
+}
+
+.vc-global-search-advanced summary,
+.vc-global-search-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px;
+    cursor: pointer;
+}
+
+.vc-global-search-check {
+    padding-left: 22px;
+}
+
+.vc-global-search-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+}
+
+.vc-global-search-actions button {
+    background: var(--background-mod-subtle);
+    color: var(--text-default);
+    border-radius: 4px;
+    padding: 6px 12px;
+    cursor: pointer;
+}
+
+.vc-global-search-native-results {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    flex: 0 0 auto;
+    max-width: 100%;
+}
+
+.vc-global-search-native-results > section {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-width: 100%;
+}
+
+.vc-global-search-result-label {
+    padding: 6px 12px;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.vc-global-search-error {
+    color: var(--text-feedback-critical);
+}
+
+.vc-global-search-native-results > .vc-global-search-message {
+    padding: 6px 12px;
+}
+
+.vc-global-search-header-host {
+    display: contents;
+}
+
+.vc-global-search-row-label {
+    color: var(--text-strong);
+}
+
+.vc-global-search-row-sublabel {
+    color: var(--text-muted);
+}
+
+.vc-global-search-advanced details > summary {
+    list-style: none;
+}
+
+.vc-global-search-advanced details > summary::-webkit-details-marker {
+    display: none;
+}
+
+.vc-global-search-chevron {
+    color: var(--text-muted);
+    font-size: 14px;
+    display: inline-block;
+    flex: 0 0 auto;
+    transition: transform 0.1s;
+}
+
+.vc-global-search-advanced details[open] > summary .vc-global-search-chevron {
+    transform: rotate(90deg);
+}
+
+.vc-global-search-advanced .vc-global-search-actions {
+    position: sticky;
+    bottom: 0;
+    background: var(--background-base-lower);
+    padding-top: 6px;
+}
+
+.vc-global-search-advanced .vc-global-search-guild-toggle {
+    padding: 0;
+    min-height: 14px;
+    flex: 0 0 14px;
+    position: relative;
+}
+
+.vc-global-search-guild-toggle.vc-global-search-mixed::after {
+    content: "";
+    position: absolute;
+    width: 8px;
+    height: 2px;
+    background: currentColor;
+}
