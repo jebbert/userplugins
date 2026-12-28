@@ -12,6 +12,7 @@ A collection of userplugins for [Vencord](https://github.com/Vendicated/Vencord)
 | --- | --- |
 | [SaveMyOLED](./saveMyOLED) | Reduces OLED pixel wear while away or idle. |
 | [GifNames](./gifNames) | Displays GIF names and/or URLs, and allows you to assign custom searchable names. |
+| [GlobalSearch](./globalSearch) | Searches messages from specific users across all your shared servers and DMs at once. |
 
 More plugins will be added over time.
 
