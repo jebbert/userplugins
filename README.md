@@ -20,9 +20,9 @@ More plugins will be added over time.
 
 | Plugin | Latest version | Releases |
 | --- | --- | --- |
-| SaveMyOLED | ![Latest](https://img.shields.io/github/v/release/jebbert/userplugins?filter=SaveMyOLED-v*&label=latest&color=brightgreen) | [Download](https://github.com/jebbert/userplugins/releases?q=SaveMyOLED) |
-| GifNames | ![Latest](https://img.shields.io/github/v/release/jebbert/userplugins?filter=GifNames-v*&label=latest&color=brightgreen) | [Download](https://github.com/jebbert/userplugins/releases?q=GifNames) |
-| GlobalSearch | ![Latest](https://img.shields.io/github/v/release/jebbert/userplugins?filter=GlobalSearch-v*&label=latest&color=brightgreen) | [Download](https://github.com/jebbert/userplugins/releases?q=GlobalSearch) |
+| SaveMyOLED | ![Latest](https://img.shields.io/github/v/release/jebbert/userplugins?filter=SaveMyOLED-v*&label=latest&color=brightgreen) | [Download](https://github.com/jebbert/userplugins/releases/tag/SaveMyOLED-v1.1.4) |
+| GifNames | ![Latest](https://img.shields.io/github/v/release/jebbert/userplugins?filter=GifNames-v*&label=latest&color=brightgreen) | [Download](https://github.com/jebbert/userplugins/releases/tag/GifNames-v1.0.1) |
+| GlobalSearch | ![Latest](https://img.shields.io/github/v/release/jebbert/userplugins?filter=GlobalSearch-v*&label=latest&color=brightgreen) | [Download](https://github.com/jebbert/userplugins/releases/tag/GlobalSearch-v1.0.1) |
 
 ## Installation
 
