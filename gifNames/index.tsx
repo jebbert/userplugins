@@ -6,16 +6,15 @@
 
 import "./styles.css";
 
-import { addGlobalContextMenuPatch, findGroupChildrenByChildId, GlobalContextMenuPatchCallback, removeGlobalContextMenuPatch } from "@api/ContextMenu";
+import { findGroupChildrenByChildId } from "@api/ContextMenu";
 import * as DataStore from "@api/DataStore";
 import { definePluginSettings } from "@api/Settings";
-import ErrorBoundary from "@components/ErrorBoundary";
 import { CopyIcon } from "@components/Icons";
 import { copyWithToast } from "@utils/discord";
-import { parseUrl } from "@utils/misc";
+import { parseUrl, tryOrElse } from "@utils/misc";
 import definePlugin, { OptionType } from "@utils/types";
 import type { RenderModalProps } from "@vencord/discord-types";
-import { Menu, Modal, openModal, React, showToast, TextInput } from "@webpack/common";
+import { Menu, Modal, openModal, React, showToast, TextInput, useMemo, useState } from "@webpack/common";
 import type { ReactElement } from "react";
 
 interface GifItem {
@@ -27,20 +26,22 @@ interface GifItem {
     format?: number;
     width?: number;
     height?: number;
-    vcGifNamesLocal?: boolean;
 }
 
-interface SearchItem extends GifItem {
+interface Gif {
+    key: string;
     url: string;
-    src: string;
-    format: number;
-    width: number;
-    height: number;
+    originalName: string;
 }
 
-interface GifName {
-    name: string;
-    url: string;
+interface SavedGifs {
+    aliases: Record<string, string>;
+    searchItems: Record<string, GifItem>;
+}
+
+interface RenameModalProps extends RenderModalProps {
+    gif: Gif;
+    item: GifItem;
 }
 
 const settings = definePluginSettings({
@@ -59,8 +60,7 @@ const settings = definePluginSettings({
     customNames: {
         type: OptionType.BOOLEAN,
         description: "Allow renaming GIFs and searching for them by their custom names.",
-        default: true,
-        restartNeeded: true
+        default: true
     },
     displayFormat: {
         type: OptionType.SELECT,
@@ -81,138 +81,39 @@ const settings = definePluginSettings({
     }
 });
 
-function parseMediaUrl(value?: string) {
-    if (typeof value !== "string" || !value) return;
-    const url = parseUrl(value.startsWith("//") ? `https:${value}` : value);
-    if (url && (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password) return url;
-}
-
-function getItemUrl(item?: GifItem) {
-    if (item?.categoryId != null) return;
-    return parseMediaUrl(item?.url)?.href ?? parseMediaUrl(item?.src)?.href;
-}
-
-function resolveOriginalGif(item: GifItem | undefined, fallback = false): GifName | undefined {
-    const url = parseMediaUrl(getItemUrl(item));
-    if (!url) return;
-
-    const host = url.hostname.replace(/^www\./, "");
-    const match = host === "klipy.com" || host === "giphy.com"
-        ? /^\/gifs\/([^/]+)\/?$/.exec(url.pathname)
-        : host === "tenor.com" ? /^\/view\/([^/]+)\/?$/.exec(url.pathname) : null;
-
-    if (match) return { name: decodeName(match[1]), url: url.href };
-
-    if (fallback) {
-        const media = parseMediaUrl(item?.src) ?? url;
-        const name = media.pathname.split("/").filter(Boolean).pop();
-        return { name: name ? decodeName(name) : "GIF", url: url.href };
-    }
-}
-
-function decodeName(name: string) {
-    try {
-        return decodeURIComponent(name);
-    } catch {
-        return name;
-    }
-}
-
-const aliasStoreKey = "GifNamesAliases";
-const searchStoreKey = "GifNamesSearchItems";
 const dataStoreKey = "GifNamesData";
-interface SavedGifs {
-    aliases: Record<string, string>;
-    searchItems: Record<string, SearchItem>;
+const copyLinkIds = ["gif-picker-copy-link", "copy-image-link", "copy-native-link"];
+const pagePattern = /^(?:(?:klipy|giphy)\.com\/gifs|tenor\.com\/view)\/([^/]+)\/?$/;
+const attachmentPattern = /^(?:cdn\.discordapp\.com|media\.discordapp\.net)\/(?:ephemeral-)?attachments\/(\d+)\/(\d+)\//;
+const providerMediaPattern = /(?:^|[./])(?:klipy|tenor|giphy)\.com\/.+\.(?:mp4|webm|webp)$/i;
+
+const listeners = new Set<() => void>();
+let savedGifs: SavedGifs = { aliases: {}, searchItems: {} };
+
+function subscribe(listener: () => void) {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
 }
 
-let searchItems: SavedGifs["searchItems"] = {};
-let aliases: Record<string, string> = {};
-let aliasesReady = false;
-const aliasListeners = new Set<() => void>();
-
-function subscribeAliases(listener: () => void) {
-    aliasListeners.add(listener);
-    return () => { aliasListeners.delete(listener); };
+async function loadSavedGifs() {
+    savedGifs = await DataStore.get<SavedGifs>(dataStoreKey) ?? savedGifs;
+    listeners.forEach(listener => listener());
 }
 
-function publishAliases(value: Record<string, string>) {
-    aliases = value;
-    aliasListeners.forEach(listener => listener());
-}
-
-function getAliasKey(value: string | undefined) {
-    if (!value) return;
-    const url = parseMediaUrl(value);
-    if (!url) return;
-
-    const host = url.hostname.replace(/^www\./, "");
-    const attachment = /^(?:\/attachments|\/ephemeral-attachments)\/(\d+)\/(\d+)\//.exec(url.pathname);
-    if (attachment && ["cdn.discordapp.com", "media.discordapp.net"].includes(host)) {
-        return `attachment:${attachment[1]}/${attachment[2]}`;
-    }
-
-    if (resolveOriginalGif({ url: value })?.url) return `https://${host}${url.pathname.replace(/\/$/, "")}`;
-    return `${url.origin}${url.pathname}${url.search}`;
-}
-
-function attachmentExpiry(value?: string) {
-    if (!getAliasKey(value)?.startsWith("attachment:")) return 0;
-    const expiry = parseMediaUrl(value)?.searchParams.get("ex");
-    return expiry && /^[\da-f]+$/i.test(expiry) ? parseInt(expiry, 16) : 0;
-}
-
-function resolveGif(item: GifItem | undefined): GifName | undefined {
-    const original = resolveOriginalGif(item, true);
-    return original && withAlias(original);
-}
-
-function withAlias(original: GifName): GifName {
-    if (!settings.store.customNames) return original;
-    const key = getAliasKey(original.url);
-    const name = key && aliases[key];
-    return name ? { ...original, name } : original;
-}
-
-function toSearchItem(item?: GifItem): SearchItem | undefined {
-    const url = getItemUrl(item);
-    const src = parseMediaUrl(item?.src)?.href ?? (isGifMedia(url) ? url : undefined);
-    if (!url || !src || resolveOriginalGif({ url: src })?.url) return;
-
-    return {
-        url,
-        src,
-        id: item?.id,
-        gifSrc: parseMediaUrl(item?.gifSrc)?.href,
-        format: item?.format === 1 || item?.format === 2
-            ? item.format
-            : /\.(mp4|webm)$/i.test(parseMediaUrl(src)?.pathname ?? "") ? 2 : 1,
-        width: item?.width && Number.isFinite(item.width) && item.width > 0 ? item.width : 200,
-        height: item?.height && Number.isFinite(item.height) && item.height > 0 ? item.height : 200
-    };
-}
-
-async function saveAlias(key: string, name?: string, item?: GifItem) {
-    if (!settings.store.customNames) return false;
+async function saveName({ key }: Gif, name?: string, item?: GifItem) {
     try {
-        const searchItem = name ? toSearchItem(item) : undefined;
-        let updated: SavedGifs = { aliases, searchItems };
-        await DataStore.update<SavedGifs>(dataStoreKey, previous => {
-            updated = {
-                aliases: { ...(previous?.aliases ?? aliases) },
-                searchItems: { ...(previous?.searchItems ?? searchItems) }
-            };
+        await DataStore.update<SavedGifs>(dataStoreKey, (saved = { aliases: {}, searchItems: {} }) => {
+            const searchItem = item && toSearchItem(item);
             if (name) {
-                updated.aliases[key] = name;
-                if (searchItem) updated.searchItems[key] = searchItem;
+                saved.aliases[key] = name;
+                if (searchItem) saved.searchItems[key] = searchItem;
             } else {
-                delete updated.aliases[key];
-                delete updated.searchItems[key];
+                delete saved.aliases[key];
+                delete saved.searchItems[key];
             }
-            return updated;
+            return saved;
         });
-        searchItems = updated.searchItems;
-        publishAliases(updated.aliases);
+        await loadSavedGifs();
         return true;
     } catch {
         showToast({ text: "Could not save GIF name.", variant: "critical" });
@@ -220,22 +121,92 @@ async function saveAlias(key: string, name?: string, item?: GifItem) {
     }
 }
 
-interface RenameModalProps extends RenderModalProps {
-    item: GifItem;
+function parseMediaUrl(value?: string) {
+    if (!value) return;
+    const url = parseUrl(value.startsWith("//") ? `https:${value}` : value);
+    if (url?.protocol === "https:" || url?.protocol === "http:") return url;
 }
 
-function RenameModal({ item, ...props }: RenameModalProps) {
-    const key = getAliasKey(getItemUrl(item));
-    const original = resolveOriginalGif(item, true)?.name ?? "";
-    const [name, setName] = React.useState((key && aliases[key]) || original);
-    const [saving, setSaving] = React.useState(false);
+function getLocation({ hostname, pathname }: URL) {
+    return hostname.replace(/^www\./, "") + pathname;
+}
+
+function resolveGif(item?: GifItem): Gif | undefined {
+    if (!item || item.categoryId != null) return;
+
+    const src = parseMediaUrl(item.src);
+    const url = parseMediaUrl(item.url) ?? src;
+    if (!url) return;
+
+    const location = getLocation(url);
+    const page = pagePattern.exec(location);
+    const attachment = attachmentPattern.exec(location);
+    const name = page?.[1] ?? (src ?? url).pathname.split("/").findLast(Boolean) ?? "GIF";
+
+    let key = `${url.origin}${url.pathname}${url.search}`;
+    if (attachment) key = `attachment:${attachment[1]}/${attachment[2]}`;
+    else if (page) key = `https://${location.replace(/\/$/, "")}`;
+
+    return { key, url: url.href, originalName: tryOrElse(() => decodeURIComponent(name), name) };
+}
+
+function getAlias({ key }: Gif) {
+    return settings.store.customNames ? savedGifs.aliases[key] : undefined;
+}
+
+function getName(gif: Gif) {
+    return getAlias(gif) ?? gif.originalName;
+}
+
+function getLabel(gif: Gif) {
+    switch (settings.store.displayFormat) {
+        case "url": return gif.url;
+        case "both": return `${getName(gif)}\n${gif.url}`;
+        default: return getName(gif);
+    }
+}
+
+function isGif(value?: string) {
+    const url = parseMediaUrl(value);
+    if (!url) return false;
+
+    const location = getLocation(url);
+    return pagePattern.test(location)
+        || providerMediaPattern.test(location)
+        || /\.gifv?$/i.test(location)
+        || (/\.webp$/i.test(location) && url.searchParams.get("animated") === "true");
+}
+
+function getChatItem(href?: string, src?: string): GifItem | undefined {
+    if (isGif(href)) return { url: href, src };
+    if (isGif(src)) return { url: src, src };
+}
+
+function toSearchItem(item: GifItem): GifItem | undefined {
+    const src = parseMediaUrl(item.src) ?? parseMediaUrl(item.url);
+    if (!src || pagePattern.test(getLocation(src))) return;
+
+    return {
+        id: item.id,
+        url: resolveGif(item)?.url,
+        src: src.href,
+        gifSrc: item.gifSrc,
+        format: item.format ?? (/\.(?:mp4|webm)$/i.test(src.pathname) ? 2 : 1),
+        width: item.width || 200,
+        height: item.height || 200
+    };
+}
+
+function normalize(text: string) {
+    return text.trim().toLowerCase().replace(/[-_]+/g, " ");
+}
+
+function RenameModal({ gif, item, ...props }: RenameModalProps) {
+    const [name, setName] = useState(getName(gif));
 
     async function save() {
         const value = name.trim();
-        if (!key || !value || saving) return;
-        setSaving(true);
-        if (await saveAlias(key, value === original ? undefined : value, item)) props.onClose();
-        else setSaving(false);
+        if (value && await saveName(gif, value === gif.originalName ? undefined : value, item)) props.onClose();
     }
 
     return (
@@ -253,152 +224,80 @@ function RenameModal({ item, ...props }: RenameModalProps) {
     );
 }
 
-function getLabel({ name, url }: GifName) {
-    switch (settings.store.displayFormat) {
-        case "url": return url;
-        case "both": return `${name}\n${url}`;
-        default: return name;
-    }
-}
+function addMenuItems(children: Array<ReactElement<any> | null>, item?: GifItem) {
+    const gif = resolveGif(item);
+    if (!item || !gif) return;
 
-function isGifMedia(value?: string) {
-    const url = parseMediaUrl(value);
-    if (!url) return false;
-    if (/\.(gif|gifv)$/i.test(url.pathname)) return true;
-    if (/\.webp$/i.test(url.pathname) && url.searchParams.get("animated") === "true") return true;
-
-    const proxied = /^\/external\/[^/]+\/(https?)\/(.+)$/.exec(url.pathname);
-    const media = proxied ? parseMediaUrl(`${proxied[1]}://${proxied[2]}`) ?? url : url;
-    return /(?:^|\.)(klipy|tenor|giphy)\.com$/i.test(media.hostname)
-        && /\.(mp4|webm|webp)$/i.test(media.pathname);
-}
-
-function getChatItem(href?: string, src?: string): GifItem | undefined {
-    const url = parseMediaUrl(href)?.href;
-    if (resolveOriginalGif({ url }) || isGifMedia(url)) return { url, src };
-    if (isGifMedia(src)) return { url: src, src };
-}
-
-function getMenuGif(href?: string, sources: Array<string | undefined> = []) {
-    for (const src of sources) {
-        const item = getChatItem(href, src);
-        if (item && parseMediaUrl(src) && !resolveOriginalGif({ url: src })) return item;
-    }
-    return getChatItem(href);
-}
-
-const copyLinkIds = ["copy-image-link", "copy-native-link", "gif-picker-copy-link", "copy-gif-link", "copy-gif-url", "copy-url", "copy-gif", "copy-link", "copy"];
-
-const patchContextMenu: GlobalContextMenuPatchCallback = (navId, children, props) => {
-    const picker = navId === "gif-picker";
-    let item: GifItem | undefined;
-    if (picker) {
-        item = props?.gif;
-    } else if (navId === "message") {
-        item = getMenuGif(props?.itemHref, [props?.itemVideoSrc, props?.itemSafeSrc, props?.itemSrc]);
-        if (item) {
-            const embed = props?.message?.embeds?.find((entry: GifItem) => entry.url === item?.url);
-            const media = embed?.video ?? embed?.image ?? props?.mediaItem;
-            const preview = parseMediaUrl(media?.proxyURL ?? media?.proxy_url ?? media?.url);
-            item = { ...item, src: preview?.href ?? item.src, width: media?.width, height: media?.height };
-        }
-    } else if (navId === "image-context") {
-        item = getMenuGif(props?.href, [props?.src]);
-    }
-    const name = resolveGif(item)?.name;
-    const key = getAliasKey(getItemUrl(item));
-    if (!name && (!key || !aliasesReady)) return;
-    if (findGroupChildrenByChildId("vc-gif-names-copy-name", children) || findGroupChildrenByChildId("vc-gif-names-rename", children)) return;
-
-    let group: ReturnType<typeof findGroupChildrenByChildId> = null;
-    let index = -1;
-    for (const id of picker ? copyLinkIds : copyLinkIds.slice(0, 2)) {
-        group = findGroupChildrenByChildId(id, children);
-        if (group) {
-            index = group.findIndex(child => child?.props?.id === id);
-            break;
-        }
-    }
-
-    const actions: ReactElement[] = [];
-    if (name) {
-        const gifName = name;
-        actions.push(
-            <Menu.MenuItem
-                id="vc-gif-names-copy-name"
-                key="vc-gif-names-copy-name"
-                label="Copy GIF Name"
-                leadingAccessory={{ type: "icon", icon: CopyIcon }}
-                action={() => copyWithToast(gifName)}
-            />
-        );
-    }
-    if (item && key && aliasesReady && settings.store.customNames) {
-        const gif = item;
-        actions.push(
+    const menuItems = [
+        <Menu.MenuItem
+            id="vc-gif-names-copy-name"
+            key="vc-gif-names-copy-name"
+            label="Copy GIF Name"
+            leadingAccessory={{ type: "icon", icon: CopyIcon }}
+            action={() => copyWithToast(getName(gif))}
+        />
+    ];
+    if (settings.store.customNames) {
+        menuItems.push(
             <Menu.MenuItem
                 id="vc-gif-names-rename"
                 key="vc-gif-names-rename"
                 label="Rename GIF"
-                action={() => openModal(props => <RenameModal {...props} item={gif} />)}
+                action={() => openModal(props => <RenameModal {...props} gif={gif} item={item} />)}
             />
         );
-        if (aliases[key]) {
-            actions.push(
-                <Menu.MenuItem
-                    id="vc-gif-names-reset"
-                    key="vc-gif-names-reset"
-                    label="Reset GIF Name"
-                    action={() => { void saveAlias(key); }}
-                />
-            );
-        }
     }
-    if (!actions.length) return;
-    if (group && index !== -1) group.splice(index + 1, 0, ...actions);
-    else if (item && key) children.push(<Menu.MenuGroup>{actions}</Menu.MenuGroup>);
-};
+    if (getAlias(gif)) {
+        menuItems.push(
+            <Menu.MenuItem
+                id="vc-gif-names-reset"
+                key="vc-gif-names-reset"
+                label="Reset GIF Name"
+                action={() => saveName(gif)}
+            />
+        );
+    }
 
-interface GifOverlayProps {
-    text: string;
+    const group = findGroupChildrenByChildId(copyLinkIds, children);
+    if (group) group.splice(group.findIndex(child => copyLinkIds.includes(child?.props?.id)) + 1, 0, ...menuItems);
+    else children.push(<Menu.MenuGroup>{menuItems}</Menu.MenuGroup>);
 }
 
-const GifOverlay = ErrorBoundary.wrap(({ text }: GifOverlayProps) => (
-    <span className="vc-gifNames-overlay" aria-hidden="true">{text}</span>
-), { noop: true });
+function renderOverlay(gif: Gif) {
+    return <span className="vc-gif-names-overlay" aria-hidden="true">{getLabel(gif)}</span>;
+}
 
 export default definePlugin({
     name: "GifNames",
     description: "Displays GIF names and/or URLs, and allows you to assign custom searchable names.",
     authors: [{ name: "Jebbert", id: 751276412308291634n }],
     tags: ["Media", "Utility"],
-    dependencies: ["ContextMenuAPI"],
     settings,
 
-    async start() {
-        addGlobalContextMenuPatch(patchContextMenu);
-        try {
-            const data = await DataStore.get<SavedGifs>(dataStoreKey);
-            const storedItems = data?.searchItems ?? await DataStore.get<SavedGifs["searchItems"]>(searchStoreKey);
-            const storedAliases = data?.aliases ?? await DataStore.get<SavedGifs["aliases"]>(aliasStoreKey);
-            searchItems = storedItems ?? {};
-            aliasesReady = true;
-            publishAliases(storedAliases ?? {});
-        } catch {
-            showToast({ text: "Could not load GIF names.", variant: "critical" });
-        }
-    },
+    contextMenus: {
+        "gif-picker"(children, props) {
+            addMenuItems(children, props?.gif);
+        },
+        "message"(children, props) {
+            const sources = [props?.itemVideoSrc, props?.itemSafeSrc, props?.itemSrc].filter(Boolean);
+            const item = getChatItem(props?.itemHref, sources.find(isGif) ?? sources[0]);
+            if (!item) return;
 
-    stop() {
-        removeGlobalContextMenuPatch(patchContextMenu);
-        aliasesReady = false;
+            const embed = props.message?.embeds?.find((entry: GifItem) => entry.url === item.url);
+            const media = embed?.video ?? embed?.image ?? props.mediaItem;
+            const src = media?.proxyURL ?? media?.proxy_url ?? media?.url ?? item.src;
+            addMenuItems(children, { ...item, src, width: media?.width, height: media?.height });
+        },
+        "image-context"(children, props) {
+            addMenuItems(children, getChatItem(props?.href, props?.src));
+        }
     },
 
     patches: [
         {
             find: 'navId:"gif-picker"',
             replacement: {
-                match: /(?<=\{link:)(\i)\.url(?=[,}])/g,
+                match: /(?<=\blink:)(\i)\.url(?=[,}])/g,
                 replace: "$&,gif:$1"
             }
         },
@@ -417,17 +316,10 @@ export default definePlugin({
                     replace: "$1$2===$3.SEARCH?$self.mergeSearchResults($6,$5,$4):$6"
                 },
                 {
-                    match: /(?<=favorites:)(\i)(?=,favoriteCategories:\i,searchOffset:0,searchTotalResults:)/,
-                    replace: "$self.useFavorites($1)"
+                    match: /(?<=favorites:)\i(?=,favoriteCategories:\i,searchOffset:0,searchTotalResults:)/,
+                    replace: "$self.useFavorites($&)"
                 }
             ]
-        },
-        {
-            find: "getRelatedSearchesSection()",
-            replacement: {
-                match: /(selectItem\((\i),\i,\i\)\{.{0,300}?),((?:\(0,\i\.\i\))\(\{type:\i,index:)/,
-                replace: "$1,!$2.vcGifNamesLocal&&$3"
-            }
         },
         {
             find: "renderGIF(){",
@@ -446,8 +338,8 @@ export default definePlugin({
             find: ".RESPONSIVE?",
             replacement: [
                 {
-                    match: /(\.\.\.\i\}=(\i),\i=\i\.useRef\(null\),\i=\i\.useRef\(null\);)(?=if\(1===)/,
-                    replace: "$1const vcGifProps=$self.useChatProps($2.original,$2.dataSafeSrc??$2.src);"
+                    match: /\.\.\.\i\}=(\i),\i=\i\.useRef\(null\),\i=\i\.useRef\(null\);(?=if\(1===)/,
+                    replace: "$&const vcGifProps=$self.useChatProps($1.original,$1.dataSafeSrc??$1.src);"
                 },
                 {
                     match: /(?="data-role":"img","data-safe-src":)/,
@@ -458,73 +350,67 @@ export default definePlugin({
         }
     ],
 
-    useFavorites<T extends GifItem>(favorites: T[]) {
-        const snapshot = React.useSyncExternalStore(subscribeAliases, () => aliases);
-        return React.useMemo(() => favorites.slice(), [favorites, snapshot]);
+    async start() {
+        try {
+            await loadSavedGifs();
+        } catch {
+            showToast({ text: "Could not load GIF names.", variant: "critical" });
+        }
     },
 
-    filterFavorites<T extends GifItem>(favorites: T[], query: string, nativeFilter: (items: T[], query: string) => T[]) {
+    useFavorites(favorites: GifItem[]) {
+        const snapshot = React.useSyncExternalStore(subscribe, () => savedGifs);
+        return useMemo(() => favorites.slice(), [favorites, snapshot]);
+    },
+
+    filterFavorites(favorites: GifItem[], query: string, nativeFilter: (items: GifItem[], query: string) => GifItem[]) {
         const matches = nativeFilter(favorites, query);
-        const term = query.trim().toLowerCase().replace(/[-_]+/g, " ");
+        const term = normalize(query);
         if (!term) return matches;
 
         const nativeMatches = new Set(matches.map(item => item.url ?? item.src));
         return favorites.filter(item => {
             if (nativeMatches.has(item.url ?? item.src)) return true;
-            const key = getAliasKey(getItemUrl(item));
-            const original = resolveOriginalGif(item, true)?.name;
-            const alias = settings.store.customNames && key ? aliases[key] : undefined;
-            return [alias, original].some(name => name?.toLowerCase().replace(/[-_]+/g, " ").includes(term));
+            const gif = resolveGif(item);
+            return gif && [gif.originalName, getName(gif)].some(name => normalize(name).includes(term));
         });
     },
 
     mergeSearchResults(results: GifItem[], query: string, favorites: GifItem[]) {
-        if (!settings.store.customNames) return results;
-
-        const term = query.trim().toLowerCase().replace(/[-_]+/g, " ");
+        const term = normalize(query);
         if (!term) return results;
 
-        const seen = new Set(results.map(item => getAliasKey(getItemUrl(item))));
+        const seen = new Set(results.map(item => resolveGif(item)?.key));
         const local: GifItem[] = [];
-        for (const item of [...favorites, ...Object.values(searchItems)]) {
-            const key = getAliasKey(getItemUrl(item));
-            if (!key || seen.has(key) || !aliases[key]?.toLowerCase().replace(/[-_]+/g, " ").includes(term)) continue;
-            const saved = searchItems[key];
-            const preview = toSearchItem(item);
-            const savedExpiry = attachmentExpiry(saved?.src);
-            if (saved && (!preview || savedExpiry > attachmentExpiry(preview.src))) {
-                local.push({ ...saved, vcGifNamesLocal: true });
-                seen.add(key);
-                continue;
-            }
-            if (!preview) continue;
-            local.push({ ...preview, vcGifNamesLocal: true });
-            seen.add(key);
+        for (const item of [...favorites, ...Object.values(savedGifs.searchItems)]) {
+            const gif = resolveGif(item);
+            const searchItem = toSearchItem(item);
+            if (!gif || !searchItem || seen.has(gif.key) || !normalize(getAlias(gif) ?? "").includes(term)) continue;
+            seen.add(gif.key);
+            local.push(searchItem);
         }
         return local.length ? [...local, ...results] : results;
     },
 
     renderPickerOverlay(item: GifItem) {
-        if (!settings.store.showPicker || settings.store.displayStyle !== "overlay") return null;
+        const { displayStyle, showPicker } = settings.store;
         const gif = resolveGif(item);
-        return gif ? <GifOverlay text={getLabel(gif)} /> : null;
+        return gif && showPicker && displayStyle === "overlay" ? renderOverlay(gif) : null;
     },
 
     getPickerProps(item: GifItem) {
-        if (!settings.store.showPicker || settings.store.displayStyle !== "tooltip") return {};
+        const { displayStyle, showPicker } = settings.store;
         const gif = resolveGif(item);
-        return gif ? { title: getLabel(gif) } : {};
+        return gif && showPicker && displayStyle === "tooltip" ? { title: getLabel(gif) } : {};
     },
 
     useChatProps(url?: string, src?: string) {
-        const original = resolveOriginalGif(getChatItem(url, src), true);
-        const key = getAliasKey(original?.url);
-        React.useSyncExternalStore(subscribeAliases, () => key && aliases[key]);
-        if (!settings.store.showChat) return {};
+        const gif = resolveGif(getChatItem(url, src));
+        React.useSyncExternalStore(subscribe, () => gif && savedGifs.aliases[gif.key]);
+        if (!gif || !settings.store.showChat) return {};
 
-        if (!original) return {};
         return settings.store.displayStyle === "tooltip"
-            ? { title: getLabel(withAlias(original)) }
-            : { children: <GifOverlay text={getLabel(withAlias(original))} /> };
+            ? { title: getLabel(gif) }
+            : { children: renderOverlay(gif) };
     }
 });

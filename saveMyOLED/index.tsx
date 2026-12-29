@@ -10,13 +10,12 @@ import { definePluginSettings } from "@api/Settings";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { classNameFactory } from "@utils/css";
 import definePlugin, { OptionType, PluginNative } from "@utils/types";
+import type { User } from "@vencord/discord-types";
 import { findComponentByCodeLazy } from "@webpack";
-import { React, ReactDOM, UserStore, useLayoutEffect, useRef, useState } from "@webpack/common";
+import { FluxDispatcher, ReactDOM, useEffect, useRef, UserStore, useState } from "@webpack/common";
 
 const cl = classNameFactory("vc-save-my-oled-");
-const Native = typeof VencordNative === "undefined"
-    ? undefined
-    : VencordNative.pluginHelpers?.SaveMyOLED as PluginNative<typeof import("./native")> | undefined;
+const Native = VencordNative.pluginHelpers.SaveMyOLED as PluginNative<typeof import("./native")> | undefined;
 
 const HeaderBarIcon = findComponentByCodeLazy(".HEADER_BAR_BADGE_BOTTOM,", 'position:"bottom"');
 
@@ -62,152 +61,76 @@ const settings = definePluginSettings({
     }
 });
 
-const mouseEvents = ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "dblclick", "auxclick", "contextmenu", "wheel"] as const;
-const listeners = new Set<() => void>();
+const activityEvents = ["pointermove", "pointerdown", "wheel", "keydown"] as const;
 
-let running = false;
-let active = false;
-let restoring = false;
-let lastActivity: number;
-let idleTimer: number | undefined;
-let resumeTimer: number | undefined;
-let fullscreenRequest: Promise<boolean> | undefined;
-let pointer: { x: number; y: number; } | undefined;
-
-function setActive(value: boolean) {
-    active = value;
-    listeners.forEach(listener => listener());
+interface Position {
+    x: number;
+    y: number;
 }
 
-function subscribe(listener: () => void) {
-    listeners.add(listener);
-    return () => {
-        listeners.delete(listener);
-        queueMicrotask(() => {
-            if (!listeners.size) resume();
-        });
-    };
+interface ScreenSaverProps {
+    initialPosition: Position;
+    onExit(): void;
 }
 
-function activate() {
-    if (!running || active || !listeners.size) return;
-    setActive(true);
-}
-
-function finishResume() {
-    fullscreenRequest = undefined;
-    restoring = false;
-    lastActivity = Date.now();
-    setActive(false);
-}
-
-function resume() {
-    if (!active || restoring) return;
-
-    window.clearTimeout(resumeTimer);
-    resumeTimer = undefined;
-
-    if (!fullscreenRequest) {
-        finishResume();
-        return;
-    }
-
-    restoring = true;
-    void fullscreenRequest.then(async entered => {
-        if (entered) await Native?.leaveFullscreen();
-    }).catch(() => undefined).finally(finishResume);
-}
-
-function recordPointer(event: PointerEvent) {
-    if (!event.isTrusted) return;
-    pointer = { x: event.clientX, y: event.clientY };
-    if (!active) lastActivity = Date.now();
-}
-
-function checkIdle() {
-    if (!active && settings.store.autoActivate && Date.now() - lastActivity >= settings.store.inactivityMinutes * 60_000) {
-        activate();
-    }
-}
-
-function handleBlur() {
-    if (settings.store.activateOnBlur) activate();
-}
-
-function handleMouse(event: Event) {
-    if (event.type === "pointerdown" && event instanceof PointerEvent) recordPointer(event);
-    if (!active) {
-        if (event.isTrusted && event.type === "wheel") lastActivity = Date.now();
-        return;
-    }
-
-    event.preventDefault();
-    event.stopImmediatePropagation();
-
-    if (event.type === "dblclick" && event instanceof MouseEvent && event.isTrusted
-        && event.button === 0 && resumeTimer === undefined && !restoring) {
-        // Keep the overlay in place until the exit click finishes.
-        resumeTimer = window.setTimeout(resume, 100);
-    }
-}
-
-function handleKey(event: KeyboardEvent) {
-    if (!active) {
-        if (event.isTrusted) lastActivity = Date.now();
-        return;
-    }
-    if (event.key === "F5" || event.key === "F11" || (event.altKey && event.key === "F4")
-        || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "r")) return;
-
-    event.preventDefault();
-    event.stopImmediatePropagation();
-}
-
-const cursorSettings: "hideCursor"[] = ["hideCursor"];
-
-function ScreenSaver() {
-    const dialogRef = useRef<HTMLDialogElement>(null);
-    const [position, setPosition] = useState(() => pointer ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 });
+function ScreenSaver({ initialPosition, onExit }: ScreenSaverProps) {
+    const [position, setPosition] = useState(initialPosition);
     const [hidden, setHidden] = useState(false);
-    const { hideCursor } = settings.use(cursorSettings);
 
-    useLayoutEffect(() => {
-        const dialog = dialogRef.current;
-        if (!dialog) return;
+    useEffect(() => {
+        if (!Native || !settings.store.fullscreen) return;
 
-        try {
-            dialog.showModal();
-        } catch {
-            resume();
-            return;
-        }
-
-        if (settings.store.fullscreen && Native && !fullscreenRequest) {
-            fullscreenRequest = Native.enterFullscreen().catch(() => false);
-        }
-
+        const request = Native.enterFullscreen();
         return () => {
-            if (dialog.open) dialog.close();
+            request.then(entered => entered && Native.leaveFullscreen());
         };
     }, []);
 
-    useLayoutEffect(() => {
+    useEffect(() => {
+        function handleKeyDown(event: KeyboardEvent) {
+            const { altKey, ctrlKey, key, metaKey } = event;
+            if (key === "F5" || key === "F11" || (altKey && key === "F4") || ((ctrlKey || metaKey) && key.toLowerCase() === "r")) return;
+
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        }
+
+        window.addEventListener("keydown", handleKeyDown, true);
+        return () => window.removeEventListener("keydown", handleKeyDown, true);
+    }, []);
+
+    useEffect(() => {
+        if (!settings.store.wakeOnDirectMention) return;
+
+        function handleMessage({ message }: { message: { author: User; mentions: User[]; }; }) {
+            const { id } = UserStore.getCurrentUser();
+            if (message.author.id !== id && message.mentions.some(user => user.id === id)) onExit();
+        }
+
+        FluxDispatcher.subscribe("MESSAGE_CREATE", handleMessage);
+        return () => FluxDispatcher.unsubscribe("MESSAGE_CREATE", handleMessage);
+    }, []);
+
+    useEffect(() => {
+        if (!settings.store.hideCursor) return;
+
         setHidden(false);
-        if (!hideCursor) return;
-        const timer = window.setTimeout(() => setHidden(true), 1000);
-        return () => window.clearTimeout(timer);
-    }, [hideCursor, position]);
+        const timer = setTimeout(() => setHidden(true), 1000);
+        return () => clearTimeout(timer);
+    }, [position]);
 
     return ReactDOM.createPortal(
-        <dialog
-            ref={dialogRef}
+        <div
             className={cl("screen", { hidden })}
+            role="dialog"
             aria-label="OLED protection active. Double-click to exit."
-            onCancel={event => event.preventDefault()}
-            onPointerMove={event => {
-                if (!event.isTrusted) return;
-                const { clientX: x, clientY: y } = event;
+            onMouseDown={event => event.preventDefault()}
+            onPointerMove={({ clientX: x, clientY: y }) => {
                 if (position.x !== x || position.y !== y) setPosition({ x, y });
+            }}
+            onDoubleClick={event => {
+                event.stopPropagation();
+                onExit();
             }}
         >
             <span
@@ -219,7 +142,7 @@ function ScreenSaver() {
             >
                 Double-click to exit
             </span>
-        </dialog>,
+        </div>,
         document.body
     );
 }
@@ -246,7 +169,37 @@ function OLEDIcon({ className }: { className?: string; }) {
 }
 
 function TitleBarButton() {
-    const isActive = React.useSyncExternalStore(subscribe, () => active);
+    const [active, setActive] = useState(false);
+    const pointer = useRef<Position>({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+
+    useEffect(() => {
+        if (active) return;
+
+        let lastActivity = Date.now();
+
+        function handleActivity(event: Event) {
+            lastActivity = Date.now();
+            if (event instanceof MouseEvent) pointer.current = { x: event.clientX, y: event.clientY };
+        }
+
+        function handleBlur() {
+            if (settings.store.activateOnBlur) setActive(true);
+        }
+
+        const idleTimer = setInterval(() => {
+            const { autoActivate, inactivityMinutes } = settings.store;
+            if (autoActivate && Date.now() - lastActivity >= inactivityMinutes * 60_000) setActive(true);
+        }, 1000);
+
+        for (const type of activityEvents) window.addEventListener(type, handleActivity, true);
+        window.addEventListener("blur", handleBlur);
+
+        return () => {
+            clearInterval(idleTimer);
+            for (const type of activityEvents) window.removeEventListener(type, handleActivity, true);
+            window.removeEventListener("blur", handleBlur);
+        };
+    }, [active]);
 
     return (
         <>
@@ -255,16 +208,11 @@ function TitleBarButton() {
                 tooltip="SaveMyOLED"
                 aria-label="SaveMyOLED"
                 icon={OLEDIcon}
-                onClick={activate}
+                onClick={() => setActive(true)}
             />
-            {isActive && <ScreenSaver />}
+            {active && <ScreenSaver initialPosition={pointer.current} onExit={() => setActive(false)} />}
         </>
     );
-}
-
-interface IncomingMessage {
-    author?: { id: string; };
-    mentions: (string | { id: string; })[];
 }
 
 export default definePlugin({
@@ -279,8 +227,8 @@ export default definePlugin({
         {
             find: '?"BACK_FORWARD_NAVIGATION":',
             replacement: {
-                match: /(trailing:.{0,120}?,\{children:\[)/,
-                replace: "$1$self.renderTitleBarButton(),"
+                match: /trailing:.{0,120}?,\{children:\[/,
+                replace: "$&$self.renderTitleBarButton(),"
             }
         }
     ],
@@ -291,38 +239,5 @@ export default definePlugin({
                 <TitleBarButton />
             </ErrorBoundary>
         );
-    },
-
-    flux: {
-        MESSAGE_CREATE({ message }: { message?: IncomingMessage; }) {
-            if (!active || !settings.store.wakeOnDirectMention || !message) return;
-
-            const userId = UserStore.getCurrentUser()?.id;
-            if (!userId || message.author?.id === userId || !Array.isArray(message.mentions)) return;
-
-            if (message.mentions.some(mention => (typeof mention === "string" ? mention : mention?.id) === userId)) resume();
-        }
-    },
-
-    start() {
-        running = true;
-        lastActivity = Date.now();
-
-        window.addEventListener("pointermove", recordPointer, { capture: true, passive: true });
-        for (const event of mouseEvents) window.addEventListener(event, handleMouse, { capture: true, passive: false });
-        window.addEventListener("keydown", handleKey, true);
-        window.addEventListener("blur", handleBlur);
-        idleTimer = window.setInterval(checkIdle, 1000);
-    },
-
-    stop() {
-        running = false;
-        window.clearInterval(idleTimer);
-        idleTimer = undefined;
-        window.removeEventListener("pointermove", recordPointer, true);
-        for (const event of mouseEvents) window.removeEventListener(event, handleMouse, true);
-        window.removeEventListener("keydown", handleKey, true);
-        window.removeEventListener("blur", handleBlur);
-        resume();
     }
 });

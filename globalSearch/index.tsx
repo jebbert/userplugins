@@ -164,7 +164,7 @@ export default definePlugin({
             }
         },
         {
-            find: "transitionStateToSearchContext",
+            find: "transitionStateToSearchContext:function",
             replacement: [
                 {
                     match: /(setSearchQuery:function\(\i\)\{let\{query:\i,performSearch:(\i),replace:\i,resultsState:(\i),searchQuerySource:\i\}.{1,300}?focus:\i,performSearch:)\2/,
