@@ -16,6 +16,14 @@ A collection of userplugins for [Vencord](https://github.com/Vendicated/Vencord)
 
 More plugins will be added over time.
 
+## Latest Releases
+
+| Plugin | Latest version | Releases |
+| --- | --- | --- |
+| SaveMyOLED | ![Latest](https://img.shields.io/github/v/release/jebbert/userplugins?filter=SaveMyOLED-v*&label=latest&color=brightgreen) | [Download](https://github.com/jebbert/userplugins/releases?q=SaveMyOLED) |
+| GifNames | ![Latest](https://img.shields.io/github/v/release/jebbert/userplugins?filter=GifNames-v*&label=latest&color=brightgreen) | [Download](https://github.com/jebbert/userplugins/releases?q=GifNames) |
+| GlobalSearch | ![Latest](https://img.shields.io/github/v/release/jebbert/userplugins?filter=GlobalSearch-v*&label=latest&color=brightgreen) | [Download](https://github.com/jebbert/userplugins/releases?q=GlobalSearch) |
+
 ## Installation
 
 Requires a source installation of [Vencord](https://docs.vencord.dev/installing) or [Equicord](https://docs.equicord.org/installing).
