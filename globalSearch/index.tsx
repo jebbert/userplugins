@@ -18,16 +18,13 @@ import {
     captureChannel,
     captureScroller,
     choiceList,
-    contextText,
     end,
     headerContext,
     isGlobal,
-    keepPrefix,
     notify,
     optionText,
     parse,
     refresh,
-    requiredPrefix,
     resultContext,
     resultsOpen,
     showPage,
@@ -36,16 +33,13 @@ import {
     validateIn,
     validationError
 } from "./search";
-
-interface EditorPoint {
-    path: number[];
-    offset: number;
-}
+import { settings } from "./warning";
 
 export default definePlugin({
     name: "GlobalSearch",
     description: "Native global message search across servers and DMs.",
     authors: [{ name: "Jebbert", id: 751276412308291634n }],
+    settings,
     patches: [
         {
             find: /searchAutocompleteSelectAction:\i\.\i\.KEY_PRESS/,
@@ -60,20 +54,12 @@ export default definePlugin({
                     replace: "$&if(!$self.acceptEvent(gsContext)||!$self.validateSubmission(gsContext,$1))return!1;"
                 },
                 {
-                    match: /(\i)=\i\.useCallback\(\i=>\{\i\.\i\.withoutNormalizing\((\i),.{0,250}?\},\[\2\]\)/,
-                    replace: "$&,gsSetText=$1,gsEditor=$2"
+                    match: /\i\(""\)(?=,\i\.\i\.toDOMNode\((\i),\1\))/,
+                    replace: "($self.onClear(gsContext)||$&)"
                 },
                 {
-                    match: /let (\i)=\i\(\);(?=\i\(\1\.length>0\),\i\.\i\.updateSearchQueryText\(\i,\1\))/,
-                    replace: "$&let gsText=$self.requiredText(gsContext,$1);if(gsText!==$1){gsSetText(gsText);return}"
-                },
-                {
-                    match: /\.useCallback\((\i)=>\{(?=switch\(\1\.key\)\{case"Enter":)/,
-                    replace: "$&if($self.protectPrefix(gsContext,$1,gsEditor.selection))return;"
-                },
-                {
-                    match: /(\i)\(""\)(?=,\i\.\i\.toDOMNode\((\i),\2\))/,
-                    replace: "($self.onClear(gsContext,!0)||$1($self.clearText(gsContext)))"
+                    match: /(?<=hasContent:\i\|\|\i,className:\i\.\i,isLoading:)!1/,
+                    replace: "$self.isSearching(gsContext)"
                 },
                 {
                     match: /0===\i\(\)\.length\?\i\(\):\(\i\(""\),\i\(!0\)\)/,
@@ -251,9 +237,6 @@ export default definePlugin({
     optionText(key: string) {
         return tryOrElse(() => optionText(key), null);
     },
-    requiredText(context: Context, text: string) {
-        return isGlobal(context) ? tryOrElse(() => keepPrefix(text, contextText(context)), text) : text;
-    },
     validateSubmission(context: Context, text: string) {
         if (!isGlobal(context)) return true;
         return tryOrElse(() => {
@@ -262,31 +245,8 @@ export default definePlugin({
             return !error;
         }, false);
     },
-    protectPrefix(
-        context: Context,
-        event: KeyboardEvent,
-        selection: { anchor: EditorPoint; focus: EditorPoint; } | null
-    ) {
-        if (!isGlobal(context) || !selection || !["Backspace", "Delete"].includes(event.key)) return false;
-        const { anchor, focus } = selection;
-        const first = [anchor, focus].filter(point => point.path.every(index => index === 0));
-        if (!first.length) return false;
-        const start = Math.min(...first.map(point => point.offset));
-        const collapsed = first.length === 2 && anchor.offset === focus.offset;
-        const prefixLength = requiredPrefix.trimEnd().length;
-        const blocked = start < prefixLength || (collapsed && event.key === "Backspace" && start === prefixLength);
-        if (blocked) {
-            event.preventDefault();
-            event.stopPropagation();
-        }
-        return blocked;
-    },
-    clearText(context: Context) {
-        return isGlobal(context) ? requiredPrefix : "";
-    },
-    onClear(context: Context, keepEmpty = false) {
+    onClear(context: Context) {
         if (!isGlobal(context)) return false;
-        if (keepEmpty && contextText(context).trim() === requiredPrefix.trimEnd()) return false;
         end();
         return true;
     },
@@ -302,6 +262,9 @@ export default definePlugin({
     },
     autoSubmit(context: Context, original: boolean) {
         return !isGlobal(context) && original;
+    },
+    isSearching(context: Context) {
+        return isGlobal(context) && ui.searching;
     },
     navId(context: Context, id: string) {
         return isGlobal(context) ? `${id}-${context.channelId}` : id;

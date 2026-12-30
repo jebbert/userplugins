@@ -56,6 +56,7 @@ import {
     sourcesFor,
     unique
 } from "./engine";
+import { confirmMassSearch } from "./warning";
 
 export interface Submission {
     query: Query;
@@ -85,7 +86,6 @@ interface MutualGuilds {
 
 export const headerContext: Context = { type: "CHANNEL", channelId: "GlobalSearch-header" };
 export const resultContext: Context = { type: "CHANNEL", channelId: "GlobalSearch-results" };
-export const requiredPrefix = "from: ";
 export const useRevision = proxyLazy(() => zustandCreate(() => 0));
 
 const logger = new Logger("GlobalSearch");
@@ -145,13 +145,7 @@ export const parse = (text: string) => search.parse(search.tokenize(text));
 
 export const resultsOpen = () => ui.mode === "active" && !!session && session.account === currentUser();
 
-export function keepPrefix(text: string, previous: string) {
-    if (/^from:/i.test(text)) return text;
-    return /^from:/i.test(previous) ? previous : requiredPrefix;
-}
-
 export function validationError(text: string, query: Query) {
-    if (!authorIds(query).length) return "Select at least one author with from:.";
     const tokens = search.tokenize(text);
     if (tokens.some((token, index) => !search.complete(token, tokens[index + 1])))
         return "Complete or remove the unfinished search filter.";
@@ -278,7 +272,7 @@ export function setHeaderMode(global: boolean) {
     }
     if (ui.mode !== "local") return;
     ui.mode = "draft";
-    searchActions.updateSearchQueryText(headerContext, requiredPrefix);
+    searchActions.updateSearchQueryText(headerContext, "");
     autocomplete.initializeAutocomplete(headerContext);
     refresh();
 }
@@ -359,7 +353,7 @@ function dmLocations(authors: string[], includeChannels: boolean): Location[] {
             name: channelName(channel),
             authors: authors.filter(id => id === me || channel.recipients.includes(id))
         }))
-        .filter(location => location.authors.length);
+        .filter(location => !authors.length || location.authors.length);
 }
 
 export async function resolveLocations(authors: string[], scope: string, includeChannels = true): Promise<Location[]> {
@@ -374,7 +368,7 @@ export async function resolveLocations(authors: string[], scope: string, include
     for (const { id, name } of Object.values(GuildStore.getGuilds())) {
         if (guild && id !== guild) continue;
         const members = allowed ? authors.filter(author => allowed.get(author)?.has(id)) : authors;
-        if (!members.length) continue;
+        if (authors.length && !members.length) continue;
         eligible.set(id, members);
         locations.push({ id: `gs:whole:${id}`, guild: id, whole: true, authors: members, name });
     }
@@ -391,7 +385,7 @@ export async function resolveLocations(authors: string[], scope: string, include
             const user = UserStore.getUser(id);
             return user && GuildMemberStore.getMember(guildId, id) && canView({ permission, user, context: channel });
         });
-        if (valid.length)
+        if (!authors.length || valid.length)
             locations.push({ id: channel.id, guild: guildId, authors: valid, name: channelName(channel) });
     }
     return locations;
@@ -607,7 +601,6 @@ export async function submit({ query, queryString }: Submission, context: Contex
         ui.selectedAuthorsKey = key;
     }
     const token = ++generation;
-    session?.cancel();
     const account = currentUser();
     if (!account) {
         notify("Not signed in.");
@@ -626,6 +619,18 @@ export async function submit({ query, queryString }: Submission, context: Contex
         if (token !== generation || account !== currentUser()) return;
         const sources = sourcesFor(locations, ui.selection, inIds);
         if (!sources.length) throw new Error("No shared servers or DMs match these filters.");
+        const servers = new Set(sources.filter(source => source.type === "GUILD").map(source => source.id));
+        const searchesAll = servers.size > 1 && servers.size === Object.keys(GuildStore.getGuilds()).length;
+        if (searchesAll) {
+            const confirmed = await confirmMassSearch();
+            if (token !== generation || account !== currentUser()) return;
+            if (!confirmed) {
+                ui.searching = false;
+                refresh();
+                return;
+            }
+        }
+        session?.cancel();
         ui.queryString = queryString;
         session = new SearchSession(query, sources, search.sort(searchModes.NEWEST), request, account);
         searchActions.updateSearchMode(resultContext, searchModes.NEWEST);
@@ -666,7 +671,7 @@ export function choiceList(query: string, limit: number | undefined, context: Co
     const ids = authorIds(tokens ? search.parse(tokens) : parse(contextText(context)));
     const mutual = override ? [] : ids.map(loadMutualGuilds);
     const guilds = guildLabels(override)
-        .filter(guild => override || mutual.some(entry => entry.guilds?.has(guild.id)))
+        .filter(guild => override || !ids.length || mutual.some(entry => entry.guilds?.has(guild.id)))
         .filter(guild => guild.name.toLowerCase().includes(normalized))
         .sort((a, b) => a.name.localeCompare(b.name))
         .map(guild => ({ text: search.quote(guild.label), displayText: guild.display, key: guild.key }));

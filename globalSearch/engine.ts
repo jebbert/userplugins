@@ -160,7 +160,7 @@ export class SearchSession {
             const query: Query = {
                 ...this.query,
                 ...this.sort,
-                author_id: source.authors,
+                author_id: source.authors.length ? source.authors : undefined,
                 offset: state.offset,
                 cursor: state.cursor
             };
@@ -179,7 +179,7 @@ export class SearchSession {
                     if (!m || (hasHits ? m.hit !== true : m.hit === false)) continue;
                     if (!isSnowflake(m.id) || !m.channel_id || this.seen.has(m.id)) continue;
                     if (source.channels && !source.channels.includes(m.channel_id)) continue;
-                    if (!source.authors.includes(m.author?.id)) continue;
+                    if (source.authors.length && !source.authors.includes(m.author?.id)) continue;
                     this.seen.add(m.id);
                     state.rows.push(m);
                 }

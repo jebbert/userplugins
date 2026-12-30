@@ -65,13 +65,11 @@ function Advanced({ close, context }: { close(): void; context: Context; }) {
     const [chosen, setChosen] = useState<Set<string> | null>(null);
     useEffect(() => {
         let cancelled = false;
-        const ids = authorIds(query);
         setLocations([]);
-        setError(ids.length ? "" : "Select an author first.");
-        setLoading(!!ids.length);
+        setError("");
+        setLoading(true);
         setChosen(ui.selectedAuthorsKey === key ? ui.selection : null);
-        if (!ids.length) return;
-        resolveLocations(ids, query.channel_id?.find(id => id.startsWith("gs:")) ?? scopes.Everywhere)
+        resolveLocations(authorIds(query), query.channel_id?.find(id => id.startsWith("gs:")) ?? scopes.Everywhere)
             .then(
                 resolved => !cancelled && setLocations(resolved),
                 e => !cancelled && setError(e.message)
@@ -216,7 +214,7 @@ export const Header = ErrorBoundary.wrap(({ local, className }: { local: ReactNo
                 isSearching={ui.searching}
                 hasResults={mode === "active"}
                 keyboardModeEnabled={false}
-                placeholder="Search messages"
+                placeholder="Search all servers and DMs"
                 onSearch={payload => void submit(payload, context)}
             />
         </div>
