@@ -1,0 +1,106 @@
+name: Release plugin
+run-name: Release ${{ inputs.plugin }} v${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: Plugin to release
+        type: choice
+        required: true
+        options:
+          - SaveMyOLED
+          - GifNames
+          - GlobalSearch
+      version:
+        description: New version, such as 1.0.3
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency: release
+
+env:
+  PLUGIN: ${{ inputs.plugin }}
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  typecheck:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        client: [Vendicated/Vencord, Equicord/Equicord]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: userplugins
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ matrix.client }}
+          path: client
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: client/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Typecheck
+        working-directory: client
+        run: |
+          mkdir -p src/userplugins
+          cp -r "../userplugins/${PLUGIN,}" src/userplugins/
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm exec tsc --noEmit
+
+  draft:
+    needs: typecheck
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check version
+        run: |
+          if [[ ! $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Version must look like 1.0.3, without a v."
+            exit 1
+          fi
+          tag="$PLUGIN-v$VERSION"
+          releases=$(gh release list --limit 1000 --json tagName --jq '.[].tagName')
+          if git rev-parse -q --verify "refs/tags/$tag" || grep -Fxq "$tag" <<< "$releases"; then
+            echo "::error::$tag already has a tag, release or draft."
+            exit 1
+          fi
+      - name: Package plugin
+        run: |
+          folder="${PLUGIN,}"
+          cp LICENSE "$folder/"
+          sed -i "s#](\.\./#](https://github.com/$GITHUB_REPOSITORY/blob/main/#g" "$folder/README.md"
+          zip -r "$PLUGIN-$VERSION.zip" "$folder"
+      - name: Create draft release
+        run: |
+          zip="$PLUGIN-$VERSION.zip"
+          readme="https://github.com/$GITHUB_REPOSITORY/blob/main/${PLUGIN,}/README.md"
+          cat > notes.md << EOF
+          ### Changelog
+
+          -
+
+          Download \`$zip\` from the assets below.
+
+          See the [README]($readme) for features, installation instructions, and usage.
+          EOF
+          gh release create "$PLUGIN-v$VERSION" "$zip" \
+            --draft --target "$GITHUB_SHA" \
+            --title "$PLUGIN v$VERSION" --notes-file notes.md
