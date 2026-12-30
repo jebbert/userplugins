@@ -76,7 +76,7 @@ export default definePlugin({
                     replace: "($self.onClear(gsContext,!0)||$1($self.clearText(gsContext)))"
                 },
                 {
-                    match: /0===(\i\(\))\.length\?(\i\(\)):\((\i)\(""\),(\i\(!0\))\)/,
+                    match: /0===\i\(\)\.length\?\i\(\):\(\i\(""\),\i\(!0\)\)/,
                     replace: "$self.onClear(gsContext)?void 0:$&"
                 },
                 {
@@ -219,7 +219,7 @@ export default definePlugin({
             group: true,
             replacement: [
                 {
-                    match: /else if\(\i===(\i\.\i\.SEARCH)(?:&&!this\.isAppChannelSearchInSidebar\(\))?\)return\(0,\i\.jsx\)\((\i),\{guildId:\i\?\.id,channelId:\i\.id\}\);return null\};/,
+                    match: /else if\(\i===(\i\.\i\.SEARCH)[^{}]{0,200}?\)return\(0,\i\.jsx\)\((\i),\{guildId:\i\?\.id,channelId:\i\.id\}\);return null\};/,
                     replace:
                         "$&globalSearchSection(){return $1}globalSearchSidebar(){return $self.sidebar(this.props.channel.id,this.props.guild?.id,$2)}"
                 },
