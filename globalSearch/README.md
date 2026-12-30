@@ -2,6 +2,9 @@
 
 Searches messages from specific users across all your shared servers and DMs at once.
 
+> [!IMPORTANT]
+> This plugin is updated frequently because Discord updates can break it. If something stops working, check for a [newer release](https://github.com/jebbert/userplugins/releases?q=GlobalSearch) first.
+
 ## Installation
 
 See [installation instructions](../README.md#installation)
@@ -41,8 +44,6 @@ Open the search bar, select **Global Search**, pick a user with `from:`, then ad
 | Some servers may be skipped. | Discord may still be indexing a server or may reject its search. Results from the others are still shown. |
 | Only servers shared with the user are searched. | This avoids unnecessary requests. Use `in: @server` to search a server that isn't listed as shared. |
 | Some channels may be missing from **Where to search**. | Channels are only listed when you and the user can both be confirmed to have access. |
-
-Discord updates may temporarily break this plugin, as it relies on Discord's built-in search.
 
 ## Compatibility
 
