@@ -62,14 +62,14 @@ export interface Submission {
     queryString: string;
 }
 
-export interface ChannelView {
-    props: { channel?: Channel };
+interface ChannelView {
+    props: { channel?: Channel; };
     forceUpdate(): void;
 }
 
-export interface Scroller {
-    getScrollerState(): { scrollTop: number };
-    scrollTo(options: { to: number; animate: boolean }): void;
+interface Scroller {
+    getScrollerState(): { scrollTop: number; };
+    scrollTo(options: { to: number; animate: boolean; }): void;
 }
 
 interface Arrival {
@@ -129,7 +129,7 @@ function initialView() {
 
 const currentUser = () => UserStore.getCurrentUser()?.id;
 
-export const isGlobal = (context: { channelId?: string } | null) =>
+export const isGlobal = (context: { channelId?: string; } | null) =>
     context?.channelId === headerContext.channelId || context?.channelId === resultContext.channelId;
 
 export const authorIds = (query: Query) => unique((query.author_id ?? []).filter(isSnowflake));
@@ -304,7 +304,7 @@ async function fetchMutualGuilds(id: string) {
         }
     });
     if (!Array.isArray(body?.mutual_guilds)) throw new Error("Could not load shared servers for a selected author.");
-    return new Set<string>(body.mutual_guilds.map((guild: { id: string }) => guild.id));
+    return new Set<string>(body.mutual_guilds.map((guild: { id: string; }) => guild.id));
 }
 
 function loadMutualGuilds(id: string): MutualGuilds {
@@ -431,7 +431,7 @@ function requestFailure(source: Source, error: unknown) {
     const label = source.type === "DMS" ? "DM search" : `Search in ${GuildStore.getGuild(source.id)?.name ?? "server"}`;
     const { status, body, message } = (error ?? {}) as {
         status?: number;
-        body?: { code?: number; retry_after?: number };
+        body?: { code?: number; retry_after?: number; };
         message?: string;
     };
     if (status === 429) return new RateLimitError(body?.retry_after ?? 5);
@@ -459,7 +459,7 @@ function nativeRequest(source: Source, query: Query): Promise<Reply> {
                 trackExactTotalHits: true
             });
             nativeSearch.fetch(
-                (response: { body?: { tabs?: Record<string, Reply> } }) => {
+                (response: { body?: { tabs?: Record<string, Reply>; }; }) => {
                     const data = response.body?.tabs?.[tab];
                     if (!data || !Array.isArray(data.messages) || !Number.isFinite(data.total_results)) {
                         reject(requestFailure(source, new Error("unexpected response")));

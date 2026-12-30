@@ -32,7 +32,7 @@ import {
     useRevision
 } from "./search";
 
-export interface SearchProps {
+interface SearchProps {
     className?: string;
     searchContext: Context;
     isSearching: boolean;
@@ -45,7 +45,7 @@ export interface SearchProps {
 export interface ResultsProps {
     channelId: string;
     guildId?: string;
-    NativeWrapper: ComponentType<{ channelId: string; guildId?: string }>;
+    NativeWrapper: ComponentType<{ channelId: string; guildId?: string; }>;
 }
 
 export const cl = classNameFactory("vc-global-search-");
@@ -56,7 +56,7 @@ export function captureSearch(component: ComponentType<SearchProps>) {
     NativeSearch = component;
 }
 
-function Advanced({ close, context }: { close(): void; context: Context }) {
+function Advanced({ close, context }: { close(): void; context: Context; }) {
     const query = parse(contextText(context));
     const key = scopeKey(query);
     const [locations, setLocations] = useState<Location[]>([]);
@@ -157,7 +157,7 @@ function Advanced({ close, context }: { close(): void; context: Context }) {
     );
 }
 
-export const PopoutTabs = ErrorBoundary.wrap(({ context }: { context: Context }) => {
+export const PopoutTabs = ErrorBoundary.wrap(({ context }: { context: Context; }) => {
     useRevision();
     const global = isGlobal(context);
     return (
@@ -179,7 +179,7 @@ export const PopoutTabs = ErrorBoundary.wrap(({ context }: { context: Context })
     );
 }, { noop: true });
 
-export const PopoutAdvanced = ErrorBoundary.wrap(({ context }: { context: Context }) => {
+export const PopoutAdvanced = ErrorBoundary.wrap(({ context }: { context: Context; }) => {
     useRevision();
     if (ui.advancedContext !== context.channelId) return null;
     return (
@@ -193,7 +193,7 @@ export const PopoutAdvanced = ErrorBoundary.wrap(({ context }: { context: Contex
     );
 }, { noop: true });
 
-export const Header = ErrorBoundary.wrap(({ local, className }: { local: ReactNode; className: string }) => {
+export const Header = ErrorBoundary.wrap(({ local, className }: { local: ReactNode; className: string; }) => {
     useRevision();
     const mode = ui.mode === "active" && !resultsOpen() ? "local" : ui.mode;
     const previous = useRef(mode);

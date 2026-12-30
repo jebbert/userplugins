@@ -31,7 +31,7 @@ See [installation instructions](../README.md#installation)
 
 ## Credits
 
-Thanks to **NightHawk** (`@nighthawkca`) for the original plugin idea. 
+Thanks to **NightHawk** (`@nighthawkca`) for the original plugin idea.
 
 ## Additional Documentation:
 

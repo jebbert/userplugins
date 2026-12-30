@@ -9,10 +9,11 @@ import "./styles.css";
 import { definePluginSettings } from "@api/Settings";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { classNameFactory } from "@utils/css";
+import { useFluxSubscription } from "@utils/react";
 import definePlugin, { OptionType, PluginNative } from "@utils/types";
 import type { User } from "@vencord/discord-types";
 import { findComponentByCodeLazy } from "@webpack";
-import { FluxDispatcher, ReactDOM, useEffect, useRef, UserStore, useState } from "@webpack/common";
+import { ReactDOM, useEffect, useRef, UserStore, useState } from "@webpack/common";
 
 const cl = classNameFactory("vc-save-my-oled-");
 const Native = VencordNative.pluginHelpers.SaveMyOLED as PluginNative<typeof import("./native")> | undefined;
@@ -99,17 +100,12 @@ function ScreenSaver({ initialPosition, onExit }: ScreenSaverProps) {
         return () => window.removeEventListener("keydown", handleKeyDown, true);
     }, []);
 
-    useEffect(() => {
+    useFluxSubscription("MESSAGE_CREATE", ({ message }: { message: { author: User; mentions: User[]; }; }) => {
         if (!settings.store.wakeOnDirectMention) return;
 
-        function handleMessage({ message }: { message: { author: User; mentions: User[]; }; }) {
-            const { id } = UserStore.getCurrentUser();
-            if (message.author.id !== id && message.mentions.some(user => user.id === id)) onExit();
-        }
-
-        FluxDispatcher.subscribe("MESSAGE_CREATE", handleMessage);
-        return () => FluxDispatcher.unsubscribe("MESSAGE_CREATE", handleMessage);
-    }, []);
+        const { id } = UserStore.getCurrentUser();
+        if (message.author.id !== id && message.mentions.some(user => user.id === id)) onExit();
+    });
 
     useEffect(() => {
         if (!settings.store.hideCursor) return;
@@ -171,6 +167,7 @@ function OLEDIcon({ className }: { className?: string; }) {
 function TitleBarButton() {
     const [active, setActive] = useState(false);
     const pointer = useRef<Position>({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+    const embed = useRef({ focused: false, hovered: false });
 
     useEffect(() => {
         if (active) return;
@@ -183,10 +180,14 @@ function TitleBarButton() {
             if (event instanceof MouseEvent) pointer.current = { x: event.clientX, y: event.clientY };
         }
 
-        // Focusing an embed also blurs the window, and leaving Discord from an embed fires no blur event.
-        function updateFocus() {
+        function handleHover(event: PointerEvent) {
+            embed.current.hovered = event.type === "pointerover" && event.target instanceof HTMLIFrameElement;
+        }
+
+        function updateFocus(event?: FocusEvent) {
             const wasFocused = focused;
             focused = document.hasFocus();
+            if (event) embed.current.focused = event.type === "blur" && focused;
             if (wasFocused && !focused && settings.store.activateOnBlur) setActive(true);
         }
 
@@ -197,8 +198,7 @@ function TitleBarButton() {
             if (!autoActivate) return;
             if (Date.now() - lastActivity >= inactivityMinutes * 60_000) setActive(true);
 
-            // Input inside an embed never reaches this window, so use the system idle time instead.
-            if (Native && focused && (document.activeElement?.tagName === "IFRAME" || document.querySelector("iframe:hover"))) {
+            if (Native && focused && (embed.current.focused || embed.current.hovered)) {
                 Native.getSystemIdleTime().then(seconds => {
                     lastActivity = Math.max(lastActivity, Date.now() - seconds * 1000);
                 });
@@ -206,12 +206,16 @@ function TitleBarButton() {
         }, 1000);
 
         for (const type of activityEvents) window.addEventListener(type, handleActivity, true);
+        window.addEventListener("pointerover", handleHover);
+        window.addEventListener("pointerout", handleHover);
         window.addEventListener("blur", updateFocus);
         window.addEventListener("focus", updateFocus);
 
         return () => {
             clearInterval(timer);
             for (const type of activityEvents) window.removeEventListener(type, handleActivity, true);
+            window.removeEventListener("pointerover", handleHover);
+            window.removeEventListener("pointerout", handleHover);
             window.removeEventListener("blur", updateFocus);
             window.removeEventListener("focus", updateFocus);
         };

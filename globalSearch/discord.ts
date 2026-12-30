@@ -43,24 +43,24 @@ export const search: {
     applyConsent: filters.byCode(".didAgree(", ".include_nsfw="),
     sort: filters.byCode(".MOST_RELEVANT:", 'sort_by:"relevance"')
 });
-export const searchModes: { NEWEST: SearchMode } = findByPropsLazy("NEWEST", "OLDEST", "MOST_RELEVANT");
+export const searchModes: { NEWEST: SearchMode; } = findByPropsLazy("NEWEST", "OLDEST", "MOST_RELEVANT");
 export const searchActions: {
     updateSearchMode(context: Context, mode: SearchMode): void;
     updateSearchQueryText(context: Context, text: string): void;
 } = findByPropsLazy("updateSearchMode", "updateSearchQueryText");
-export const controller: { cleanUpSearchState(context: Context): void } = findByPropsLazy(
+export const controller: { cleanUpSearchState(context: Context): void; } = findByPropsLazy(
     "cleanUpSearchState",
     "setSearchQuery"
 );
-export const autocomplete: { initializeAutocomplete(context: Context): void } = findByPropsLazy(
+export const autocomplete: { initializeAutocomplete(context: Context): void; } = findByPropsLazy(
     "initializeAutocomplete",
     "updateAutocompleteQuery"
 );
-export const queryStore: { getQueryText(id: string): string | null } = findStoreLazy("SearchQueryStore");
-export const canView: (args: { permission: bigint; user: User; context: Channel }) => boolean = findByCodeLazy(
+export const queryStore: { getQueryText(id: string): string | null; } = findStoreLazy("SearchQueryStore");
+export const canView: (args: { permission: bigint; user: User; context: Channel; }) => boolean = findByCodeLazy(
     "permission:",
     "excludeGuildPermissions:",
     "checkElevated:!0"
 );
 export const searchManager = findByPropsLazy("createRequestPayload", "createWithPayload", "create");
-export const searchTabs: { MESSAGES: string } = findByPropsLazy("MESSAGES", "GUILD_CHANNELS", "PEOPLE", "PINS");
+export const searchTabs: { MESSAGES: string; } = findByPropsLazy("MESSAGES", "GUILD_CHANNELS", "PEOPLE", "PINS");

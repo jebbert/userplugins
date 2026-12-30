@@ -53,7 +53,6 @@ jobs:
       - name: Typecheck
         working-directory: client
         env:
-          # A client's lockfile can lag behind the pnpm version in its package.json.
           pnpm_config_pm_on_fail: ignore
         run: |
           mkdir -p src/userplugins

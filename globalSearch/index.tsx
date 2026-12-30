@@ -265,7 +265,7 @@ export default definePlugin({
     protectPrefix(
         context: Context,
         event: KeyboardEvent,
-        selection: { anchor: EditorPoint; focus: EditorPoint } | null
+        selection: { anchor: EditorPoint; focus: EditorPoint; } | null
     ) {
         if (!isGlobal(context) || !selection || !["Backspace", "Delete"].includes(event.key)) return false;
         const { anchor, focus } = selection;
@@ -321,7 +321,7 @@ export default definePlugin({
     popoutAdvanced(context: Context) {
         return isGlobal(context) ? <PopoutAdvanced context={context} /> : null;
     },
-    advancedRows(context: Context, row: { data: { icon?: ReactElement<{ className?: string }> } }) {
+    advancedRows(context: Context, row: { data: { icon?: ReactElement<{ className?: string; }>; }; }) {
         if (!isGlobal(context)) return [];
         return [
             {

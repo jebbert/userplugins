@@ -14,7 +14,7 @@ export interface Query extends Record<string, unknown> {
 interface SearchMessage {
     id: string;
     channel_id: string;
-    author: { id: string };
+    author: { id: string; };
     hit?: boolean;
 }
 
@@ -164,8 +164,7 @@ export class SearchSession {
                 offset: state.offset,
                 cursor: state.cursor
             };
-            if (source.channels && source.channels.length <= MAX_CHANNELS)
-                query.channel_id = source.channels;
+            if (source.channels && source.channels.length <= MAX_CHANNELS) query.channel_id = source.channels;
             else delete query.channel_id;
             if (Array.isArray(query.pinned)) query.pinned = query.pinned.includes(true);
 
@@ -207,8 +206,7 @@ export class SearchSession {
     }
 
     private precedes(a: State, b: State) {
-        if (this.sort.sort_by === "relevance")
-            return a.consumed < b.consumed;
+        if (this.sort.sort_by === "relevance") return a.consumed < b.consumed;
         const left = BigInt(a.rows[0].id);
         const right = BigInt(b.rows[0].id);
         return this.sort.sort_order === "asc" ? left < right : left > right;

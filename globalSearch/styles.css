@@ -60,6 +60,10 @@
     display: flex;
     gap: 8px;
     justify-content: flex-end;
+    position: sticky;
+    bottom: 0;
+    background: var(--background-base-lower);
+    padding-top: 6px;
 }
 
 .vc-global-search-actions button {
@@ -112,14 +116,6 @@
     color: var(--text-muted);
 }
 
-.vc-global-search-advanced details > summary {
-    list-style: none;
-}
-
-.vc-global-search-advanced details > summary::-webkit-details-marker {
-    display: none;
-}
-
 .vc-global-search-chevron {
     color: var(--text-muted);
     font-size: 14px;
@@ -130,13 +126,6 @@
 
 .vc-global-search-advanced details[open] > summary .vc-global-search-chevron {
     transform: rotate(90deg);
-}
-
-.vc-global-search-advanced .vc-global-search-actions {
-    position: sticky;
-    bottom: 0;
-    background: var(--background-base-lower);
-    padding-top: 6px;
 }
 
 .vc-global-search-advanced .vc-global-search-guild-toggle {
