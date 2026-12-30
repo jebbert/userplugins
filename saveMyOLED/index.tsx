@@ -176,28 +176,44 @@ function TitleBarButton() {
         if (active) return;
 
         let lastActivity = Date.now();
+        let focused = document.hasFocus();
 
         function handleActivity(event: Event) {
             lastActivity = Date.now();
             if (event instanceof MouseEvent) pointer.current = { x: event.clientX, y: event.clientY };
         }
 
-        function handleBlur() {
-            if (settings.store.activateOnBlur) setActive(true);
+        // Focusing an embed also blurs the window, and leaving Discord from an embed fires no blur event.
+        function updateFocus() {
+            const wasFocused = focused;
+            focused = document.hasFocus();
+            if (wasFocused && !focused && settings.store.activateOnBlur) setActive(true);
         }
 
-        const idleTimer = setInterval(() => {
+        const timer = setInterval(() => {
+            updateFocus();
+
             const { autoActivate, inactivityMinutes } = settings.store;
-            if (autoActivate && Date.now() - lastActivity >= inactivityMinutes * 60_000) setActive(true);
+            if (!autoActivate) return;
+            if (Date.now() - lastActivity >= inactivityMinutes * 60_000) setActive(true);
+
+            // Input inside an embed never reaches this window, so use the system idle time instead.
+            if (Native && focused && (document.activeElement?.tagName === "IFRAME" || document.querySelector("iframe:hover"))) {
+                Native.getSystemIdleTime().then(seconds => {
+                    lastActivity = Math.max(lastActivity, Date.now() - seconds * 1000);
+                });
+            }
         }, 1000);
 
         for (const type of activityEvents) window.addEventListener(type, handleActivity, true);
-        window.addEventListener("blur", handleBlur);
+        window.addEventListener("blur", updateFocus);
+        window.addEventListener("focus", updateFocus);
 
         return () => {
-            clearInterval(idleTimer);
+            clearInterval(timer);
             for (const type of activityEvents) window.removeEventListener(type, handleActivity, true);
-            window.removeEventListener("blur", handleBlur);
+            window.removeEventListener("blur", updateFocus);
+            window.removeEventListener("focus", updateFocus);
         };
     }, [active]);
 

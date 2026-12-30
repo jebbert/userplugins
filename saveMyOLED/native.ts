@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { BrowserWindow, IpcMainInvokeEvent } from "electron";
+import { BrowserWindow, IpcMainInvokeEvent, powerMonitor } from "electron";
 
 export function enterFullscreen(event: IpcMainInvokeEvent) {
     const win = BrowserWindow.fromWebContents(event.sender);
@@ -16,4 +16,8 @@ export function enterFullscreen(event: IpcMainInvokeEvent) {
 
 export function leaveFullscreen(event: IpcMainInvokeEvent) {
     BrowserWindow.fromWebContents(event.sender)?.setFullScreen(false);
+}
+
+export function getSystemIdleTime() {
+    return powerMonitor.getSystemIdleTime();
 }
